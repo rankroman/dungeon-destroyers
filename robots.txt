@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rankroman.github.io/dungeon-destroyers/sitemap.xml
