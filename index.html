@@ -89,6 +89,11 @@ body { background: #07040a; color: #cfc5df; overflow: hidden; touch-action: none
 
 #rotate { display: none; position: fixed; inset: 0; z-index: 6; align-items: center; justify-content: center; text-align: center; padding: 24px; box-sizing: border-box; background: rgba(7, 4, 10, 0.95); color: #e8dcc0; font-family: "DD Pixel", system-ui, sans-serif; font-size: 24px; letter-spacing: 2px; line-height: 1.4; pointer-events: none; }
 
+#rotate p { margin: 18px 0 0; }
+#rotate small { display: block; margin-top: 10px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 13px; letter-spacing: 0; color: #8a7f94; }
+#rotate .phone { display: block; width: 34px; height: 58px; margin: 0 auto; box-sizing: border-box; border: 3px solid #e8dcc0; border-radius: 6px; position: relative; animation: turn 2.6s ease-in-out infinite; }
+#rotate .phone::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 6px; height: 3px; margin-left: -3px; background: #e8dcc0; border-radius: 2px; }
+@keyframes turn { 0%, 20% { transform: rotate(0deg); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
 @keyframes flick { 0% { opacity: 1; } 18% { opacity: 0.82; } 24% { opacity: 1; } 51% { opacity: 0.9; } 57% { opacity: 0.74; } 63% { opacity: 1; } 88% { opacity: 0.88; } }
 @keyframes breathe { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(0.86); } }
 @keyframes drift { from { transform: translateX(-8%); } to { transform: translateX(8%); } }
@@ -129,11 +134,11 @@ body { background: #07040a; color: #cfc5df; overflow: hidden; touch-action: none
 			</ul>
 		</div>
 	</div>
-	<div id="rotate">Turn your phone sideways to descend</div>
+	<div id="rotate"><div><i class="phone"></i><p>Turn your phone sideways to descend</p><small>The game starts as soon as you do</small></div></div>
 
 	<script src="index.js"></script>
 	<script>
-const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2099980,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2978248,"index.wasm":37902138},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 
 (function () {
 	const boot = document.getElementById('boot');
@@ -201,9 +206,59 @@ const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize"
 		document.addEventListener('click', go, true);
 	}
 
+	const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+	let started = false;
+
+	/**
+	 * Resolves once the phone is held sideways and the browser has stopped resizing. The game must not start in portrait:
+	 * a canvas measured while upright keeps stale touch positions after a turn (buttons felt about 1/8 inch too low).
+	 * Desktops and phones that are already sideways resolve at once.
+	 */
+	function waitForLandscape() {
+		return new Promise(function (resolve) {
+			if (!portraitTouch.matches) { resolve(); return; }
+			note.textContent = 'Turn your phone sideways to begin';
+			bar.classList.add('wait');
+			let timer = 0;
+			function settle() {
+				let last = '';
+				let same = 0;
+				clearInterval(timer);
+				timer = setInterval(function () {
+					if (portraitTouch.matches) { clearInterval(timer); return; } // turned back: wait for the next turn
+					const size = window.innerWidth + 'x' + window.innerHeight;
+					same = size === last ? same + 1 : 0;
+					last = size;
+					if (same >= 3 && window.innerWidth > window.innerHeight) {
+						clearInterval(timer);
+						window.removeEventListener('orientationchange', onTurn);
+						window.removeEventListener('resize', onTurn);
+						resolve();
+					}
+				}, 120);
+			}
+			function onTurn() { if (!portraitTouch.matches) { settle(); } }
+			window.addEventListener('orientationchange', onTurn);
+			window.addEventListener('resize', onTurn);
+			if (portraitTouch.addEventListener) { portraitTouch.addEventListener('change', onTurn); }
+		});
+	}
+
+	/** After a turn while playing, nudges the engine to measure the canvas again. */
+	function remeasureOnTurn() {
+		function nudge() {
+			if (started && !portraitTouch.matches) {
+				setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 350);
+			}
+		}
+		window.addEventListener('orientationchange', nudge);
+		if (portraitTouch.addEventListener) { portraitTouch.addEventListener('change', nudge); }
+	}
+
 	makeEmbers();
 	lockGestures();
 	fullscreenOnTap();
+	remeasureOnTurn();
 
 	let missing = [];
 	try {
@@ -217,6 +272,9 @@ const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize"
 		return;
 	}
 
+	waitForLandscape().then(function () {
+	started = true;
+	note.textContent = stageText(0) + '...';
 	engine.startGame({
 		onProgress: function (current, total) {
 			if (current > 0 && total > 0) {
@@ -235,6 +293,7 @@ const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize"
 	}, function (err) {
 		console.error(err);
 		fail('The game could not start. Reload the page or try another browser.');
+	});
 	});
 }());
 	</script>
