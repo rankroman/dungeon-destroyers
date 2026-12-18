@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 	<title>Dungeon Destroyers - Free Pixel Dungeon Crawler (Play in Your Browser)</title>
 	<meta name="description" content="Dungeon Destroyers is a free top-down pixel-art dungeon crawler. Play the Warrior, fight bosses like the splitting Slime King, collect loot and grow your skill tree. Runs in your browser on desktop and phone.">
 	<link rel="canonical" href="https://rankroman.github.io/dungeon-destroyers/">
@@ -138,7 +138,7 @@ body { background: #07040a; color: #cfc5df; overflow: hidden; touch-action: none
 
 	<script src="index.js"></script>
 	<script>
-const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10382844,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11943656,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 
 (function () {
 	const boot = document.getElementById('boot');
@@ -244,21 +244,58 @@ const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize"
 		});
 	}
 
-	/** After a turn while playing, nudges the engine to measure the canvas again. */
-	function remeasureOnTurn() {
-		function nudge() {
-			if (started && !portraitTouch.matches) {
-				setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 350);
+	/**
+	 * Keeps the page itself still under the game. The engine measures the window again every frame and maps each tap
+	 * through the canvas's place on the page, so a tap only misses when the page has moved: iOS Safari finishes turning
+	 * (and shows or hides its bars) after the first resize event, and on the way it can leave the page scrolled or zoomed a
+	 * little, which slides the canvas away from where the engine draws it. For two seconds after any change of size or
+	 * turn, every frame puts the page back at its top, and after a turn the viewport tag is set again so a stray zoom
+	 * snaps back to 1 (minimum-scale=1 in the tag stops Safari zooming out to fit the canvas while it is still the old size).
+	 */
+	function steadyPage() {
+		const meta = document.querySelector('meta[name="viewport"]');
+		const tag = meta ? meta.getAttribute('content') : '';
+		let until = 0;
+		let running = false;
+		function frame() {
+			const vv = window.visualViewport;
+			if (window.scrollX !== 0 || window.scrollY !== 0 || (vv && (vv.offsetTop !== 0 || vv.offsetLeft !== 0))) {
+				window.scrollTo(0, 0);
+			}
+			if (performance.now() < until) {
+				requestAnimationFrame(frame);
+			} else {
+				running = false;
 			}
 		}
-		window.addEventListener('orientationchange', nudge);
-		if (portraitTouch.addEventListener) { portraitTouch.addEventListener('change', nudge); }
+		function settle() {
+			until = performance.now() + 2000;
+			if (!running) {
+				running = true;
+				requestAnimationFrame(frame);
+			}
+		}
+		function turned() {
+			if (meta) {
+				meta.setAttribute('content', tag.replace('maximum-scale=1', 'maximum-scale=1.0'));
+				requestAnimationFrame(function () { meta.setAttribute('content', tag); });
+			}
+			settle();
+		}
+		window.addEventListener('resize', settle);
+		window.addEventListener('orientationchange', turned);
+		window.addEventListener('pageshow', settle);
+		if (window.visualViewport) {
+			window.visualViewport.addEventListener('resize', settle);
+			window.visualViewport.addEventListener('scroll', settle);
+		}
+		if (portraitTouch.addEventListener) { portraitTouch.addEventListener('change', turned); }
 	}
 
 	makeEmbers();
 	lockGestures();
 	fullscreenOnTap();
-	remeasureOnTurn();
+	steadyPage();
 
 	let missing = [];
 	try {
